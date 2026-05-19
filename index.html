@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Voidwing</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Courier New', Courier, monospace;
+            color: #fff;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 450px;
+            margin: 0 auto;
+            background: radial-gradient(circle, #0d1b2a 0%, #000814 100%);
+            overflow: hidden;
+        }
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 10;
+        }
+        .hidden { display: none !important; }
+        
+        /* Estilos de pantallas */
+        h1 { font-size: 3rem; color: #00f0ff; text-shadow: 0 0 10px #00f0ff; margin-bottom: 20px; animation: pulse 2s infinite; }
+        h2 { font-size: 1.5rem; color: #ff0055; margin-bottom: 15px; }
+        p { margin-bottom: 20px; font-size: 1rem; color: #8bd3dd; }
+        
+        .btn {
+            background: transparent;
+            color: #fff;
+            border: 2px solid #00f0ff;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(0,240,255,0.3);
+            margin: 10px;
+            width: 80%;
+            max-width: 250px;
+            font-family: inherit;
+            transition: all 0.3s;
+        }
+        .btn:active { background: #00f0ff; color: #000; box-shadow: 0 0 20px #00f0ff; }
+        
+        /* Carga */
+        .loader {
+            border: 5px solid #111;
+            border-top: 5px solid #00f0ff;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        /* Canvas del juego */
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+        }
+        
+        /* Controles Táctiles para App Inventor */
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 5;
+            pointer-events: none;
+        }
+        .d-pad { display: flex; gap: 10px; pointer-events: auto; }
+        .ctrl-btn {
+            width: 65px;
+            height: 65px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(0, 240, 255, 0.4);
+            border-radius: 50%;
+            color: #00f0ff;
+            font-size: 1.5rem;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            pointer-events: auto;
+        }
+        .ctrl-btn:active { background: rgba(0, 240, 255, 0.4); }
+        #fire-btn { border-color: rgba(255, 0, 85, 0.6); color: #ff0055; width: 75px; height: 75px; }
+        #fire-btn:active { background: rgba(255, 0, 85, 0.4); }
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 15px;
+            font-size: 0.9rem;
+            color: #00f0ff;
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="hud" class="hidden">
+        <div id="hud-score">SCORE: 0</div>
+        <div id="hud-level">LVL: 1</div>
+        <div id="hud-lives">LIVES: 3</div>
+    </div>
+
+    <div id="screen-menu" class="screen">
+        <h1>VOIDWING</h1>
+        <p>A Retro Space Arcade Experience</p>
+        <button class="btn" onclick="showDifficulty()">PLAY</button>
+    </div>
+
+    <div id="screen-difficulty" class="screen hidden">
+        <h2>SELECT DIFFICULTY</h2>
+        <button class="btn" onclick="startGame('easy')">EASY</button>
+        <button class="btn" onclick="startGame('medium')">MEDIUM</button>
+        <button class="btn" onclick="startGame('hard')">HARD</button>
+        <button class="btn" onclick="startGame('expert')">EXPERT</button>
+    </div>
+
+    <div id="screen-loading" class="screen hidden">
+        <div class="loader"></div>
+        <h2 id="loading-text">LOADING SYSTEM...</h2>
+    </div>
+
+    <div id="screen-gameover" class="screen hidden">
+        <h1 id="gameover-title">GAME OVER</h1>
+        <p id="gameover-stats">Final Score: 0</p>
+        <button class="btn" onclick="returnToMenu()">MENU</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="controls" class="hidden">
+        <div class="d-pad">
+            <div class="ctrl-btn" id="btn-left">◀</div>
+            <div class="ctrl-btn" id="btn-right">▶</div>
+        </div>
+        <div class="ctrl-btn" id="fire-btn">🔥</div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Configuración de dimensiones fijas internas para lógica limpia
+    const GAME_WIDTH = 450;
+    const GAME_HEIGHT = 700;
+    
+    // Variables de Estado del Juego
+    let gameState = "MENU";
+    let score = 0;
+    let level = 1;
+    let lives = 3;
+    let difficulty = "medium";
+    let diffModifier = 1;
+    
+    // Entidades
+    let player;
+    let bullets = [];
+    let enemyBullets = [];
+    let enemies = [];
+    let particles = [];
+    let stars = [];
+    
+    // Input Flags
+    let keys = { left: false, right: false, fire: false };
+    let lastShot = 0;
+    let fireDelay = 250;
+
+    // Ajustar Canvas al contenedor físico
+    function resizeCanvas() {
+        canvas.width = GAME_WIDTH;
+        canvas.height = GAME_HEIGHT;
+    }
+    resizeCanvas();
+
+    // Fondo de estrellas
+    for(let i=0; i<60; i++) {
+        stars.push({ x: Math.random()*GAME_WIDTH, y: Math.random()*GAME_HEIGHT, size: Math.random()*2, speed: Math.random()*2 + 0.5 });
+    }
+
+    // --- MANEJO DE PANTALLAS ---
+    function hideAllScreens() {
+        document.getElementById('screen-menu').classList.add('hidden');
+        document.getElementById('screen-difficulty').classList.add('hidden');
+        document.getElementById('screen-loading').classList.add('hidden');
+        document.getElementById('screen-gameover').classList.add('hidden');
+        document.getElementById('controls').classList.add('hidden');
+        document.getElementById('hud').classList.add('hidden');
+    }
+
+    function showDifficulty() {
+        hideAllScreens();
+        document.getElementById('screen-difficulty').classList.remove('hidden');
+    }
+
+    function startGame(selectedDiff) {
+        difficulty = selectedDiff;
+        if(difficulty === 'easy') diffModifier = 0.7;
+        if(difficulty === 'medium') diffModifier = 1;
+        if(difficulty === 'hard') diffModifier = 1.5;
+        if(difficulty === 'expert') diffModifier = 2.2;
+
+        hideAllScreens();
+        document.getElementById('screen-loading').classList.remove('hidden');
+        document.getElementById('loading-text').innerText = "GENERATING SECTOR 1...";
+        
+        setTimeout(() => {
+            hideAllScreens();
+            document.getElementById('controls').classList.remove('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            initGame();
+        }, 1500);
+    }
+
+    function nextLevelLoading() {
+        gameState = "LOADING";
+        document.getElementById('controls').classList.add('hidden');
+        document.getElementById('screen-loading').classList.remove('hidden');
+        let text = level % 10 === 0 ? `WARNING: BOSS APPROACHING!` : `WARPING TO LEVEL ${level}...`;
+        if (level === 50) text = "FINAL SECTOR: VOIDWING COLLOSSUS";
+        document.getElementById('loading-text').innerText = text;
+
+        setTimeout(() => {
+            document.getElementById('screen-loading').classList.add('hidden');
+            document.getElementById('controls').classList.remove('hidden');
+            bullets = [];
+            enemyBullets = [];
+            spawnEnemies();
+            gameState = "PLAYING";
+        }, 2000);
+    }
+
+    function gameOver(victory = false) {
+        gameState = "GAMEOVER";
+        hideAllScreens();
+        document.getElementById('screen-gameover').classList.remove('hidden');
+        document.getElementById('gameover-title').innerText = victory ? "VICTORY!" : "GAME OVER";
+        document.getElementById('gameover-title').style.color = victory ? "#00f0ff" : "#ff0055";
+        document.getElementById('gameover-stats').innerText = `Level reached: ${level}\nFinal Score: ${score}`;
+    }
+
+    function returnToMenu() {
+        hideAllScreens();
+        document.getElementById('screen-menu').classList.remove('hidden');
+        gameState = "MENU";
+    }
+
+    // --- CLASES / LÓGICA DEL JUEGO ---
+    class Player {
+        constructor() {
+            this.w = 35;
+            this.h = 30;
+            this.x = GAME_WIDTH / 2 - this.w / 2;
+            this.y = GAME_HEIGHT - 110;
+            this.speed = 5;
+        }
+        draw() {
+            ctx.fillStyle = '#00f0ff';
+            ctx.beginPath();
+            ctx.moveTo(this.x + this.w/2, this.y);
+            ctx.lineTo(this.x, this.y + this.h);
+            ctx.lineTo(this.x + this.w, this.y + this.h);
+            ctx.closePath();
+            ctx.fill();
+            // Alas decorativas retro
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(this.x - 4, this.y + this.h - 10, 4, 10);
+            ctx.fillRect(this.x + this.w, this.y + this.h - 10, 4, 10);
+        }
+        update() {
+            if (keys.left && this.x > 10) this.x -= this.speed;
+            if (keys.right && this.x < GAME_WIDTH - this.w - 10) this.x += this.speed;
+            if (keys.fire) this.shoot();
+        }
+        shoot() {
+            let now = Date.now();
+            if (now - lastShot > fireDelay) {
+                bullets.push({ x: this.x + this.w/2 - 2, y: this.y, w: 4, h: 12, speed: 7 });
+                lastShot = now;
+            }
+        }
+    }
+
+    class Enemy {
+        constructor(x, y, type) {
+            this.x = x;
+            this.y = y;
+            this.type = type; // 'grunt', 'scout', 'boss'
+            this.baseX = x; 
+            this.angle = Math.random() * 100;
+            
+            if (type === 'grunt') {
+                this.w = 25; this.h = 25; this.hp = 1; this.scoreVal = 100; this.color = '#ff3333';
+            } else if (type === 'scout') {
+                this.w = 28; this.h = 25; this.hp = 2; this.scoreVal = 200; this.color = '#ff9900';
+            } else if (type === 'boss') {
+                this.w = 80; this.h = 60; this.hp = (level / 10) * 15 * diffModifier; this.maxHp = this.hp; this.scoreVal = 2000; this.color = '#ff0055';
+            }
+            if(level === 50) { this.w = 120; this.h = 80; this.hp = 150 * diffModifier; this.maxHp = this.hp; this.color = '#9d4edd'; }
+        }
+        draw() {
+            ctx.fillStyle = this.color;
+            if (this.type === 'boss') {
+                // Nave de Jefe grande
+                ctx.fillRect(this.x, this.y, this.w, this.h / 2);
+                ctx.fillRect(this.x + this.w/4, this.y + this.h/2, this.w/2, this.h/2);
+                // Barra de Vida del Jefe
+                let healthBarWidth = (this.hp / this.maxHp) * this.w;
+                ctx.fillStyle = '#00ff00';
+                ctx.fillRect(this.x, this.y - 15, healthBarWidth, 5);
+            } else {
+                // Enemigo común triangular invertido estilo Galaga
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x + this.w, this.y);
+                ctx.lineTo(this.x + this.w/2, this.y + this.h);
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+        update() {
+            this.angle += 0.03;
+            // Movimiento lateral oscilante estilo clásico de filas
+            if (this.type !== 'boss') {
+                this.x = this.baseX + Math.sin(this.angle) * 20;
+                // Pequeño descenso constante
+                this.y += 0.15 * diffModifier;
+            } else {
+                // Movimiento del jefe amplio
+                this.x = (GAME_WIDTH/2 - this.w/2) + Math.sin(this.angle) * (GAME_WIDTH/3);
+                if(this.y < 80) this.y += 1; // Entra a pantalla
+            }
+
+            // Disparos enemigos aleatorios
+            if (Math.random() < 0.005 * diffModifier && this.y > 0 && this.y < GAME_HEIGHT - 150) {
+                enemyBullets.push({
+                    x: this.x + this.w/2,
+                    y: this.y + this.h,
+                    w: 4, h: 10,
+                    speed: (this.type === 'boss' ? 4 : 3.5) * (1 + (diffModifier*0.2))
+                });
+            }
+        }
+    }
+
+    function spawnEnemies() {
+        enemies = [];
+        // Comprobar si es nivel de jefe (cada 10 niveles)
+        if (level % 10 === 0) {
+            enemies.push(new Enemy(GAME_WIDTH / 2 - 40, -100, 'boss'));
+        } else {
+            // Filas y Columnas de enemigos normales
+            let cols = 6;
+            let rows = Math.min(3 + Math.floor(level/12), 6);
+            let spacingX = 50;
+            let spacingY = 40;
+            let startX = (GAME_WIDTH - (cols - 1) * spacingX) / 2 - 12;
+
+            for (let r = 0; r < rows; r++) {
+                let type = r === 0 ? 'scout' : 'grunt';
+                for (let c = 0; c < cols; c++) {
+                    enemies.push(new Enemy(startX + c * spacingX, 50 + r * spacingY, type));
+                }
+            }
+        }
+    }
+
+    function createExplosion(x, y, color, count=8) {
+        for(let i=0; i<count; i++) {
+            particles.push({
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * 6,
+                vy: (Math.random() - 0.5) * 6,
+                radius: Math.random() * 3 + 1,
+                alpha: 1,
+                color: color
+            });
+        }
+    }
+
+    function initGame() {
+        score = 0;
+        level = 1;
+        lives = 3;
+        bullets = [];
+        enemyBullets = [];
+        particles = [];
+        player = new Player();
+        spawnEnemies();
+        updateHUD();
+        gameState = "PLAYING";
+    }
+
+    function updateHUD() {
+        document.getElementById('hud-score').innerText = `SCORE: ${score}`;
+        document.getElementById('hud-level').innerText = `LVL: ${level}`;
+        document.getElementById('hud-lives').innerText = `LIVES: ${lives}`;
+    }
+
+    // --- BUCLE PRINCIPAL DEL JUEGO (GAME LOOP) ---
+    function loop() {
+        ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        // 1. Renderizar y mover Fondo espacial
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        stars.forEach(star => {
+            ctx.fillRect(star.x, star.y, star.size, star.size);
+            if (gameState === "PLAYING" || gameState === "LOADING") {
+                star.y += star.speed;
+                if (star.y > GAME_HEIGHT) { star.y = 0; star.x = Math.random() * GAME_WIDTH; }
+            }
+        });
+
+        if (gameState === "PLAYING") {
+            // Actualizar Entidades
+            player.update();
+            player.draw();
+
+            // Balas del jugador
+            bullets.forEach((b, index) => {
+                b.y -= b.speed;
+                ctx.fillStyle = '#00f0ff';
+                ctx.fillRect(b.x, b.y, b.w, b.h);
+                if (b.y < 0) bullets.splice(index, 1);
+            });
+
+            // Balas enemigas
+            enemyBullets.forEach((eb, index) => {
+                eb.y += eb.speed;
+                ctx.fillStyle = '#ff0055';
+                ctx.fillRect(eb.x, eb.y, eb.w, eb.h);
+
+                // Colisión con Jugador
+                if (eb.x < player.x + player.w && eb.x + eb.w > player.x &&
+                    eb.y < player.y + player.h && eb.y + eb.h > player.y) {
+                    enemyBullets.splice(index, 1);
+                    createExplosion(player.x + player.w/2, player.y + player.h/2, '#00f0ff', 20);
+                    lives--;
+                    updateHUD();
+                    if (lives <= 0) {
+                        gameOver(false);
+                    }
+                }
+                if (eb.y > GAME_HEIGHT) enemyBullets.splice(index, 1);
+            });
+
+            // Procesar Enemigos
+            enemies.forEach((e, eIdx) => {
+                e.update();
+                e.draw();
+
+                // Si un enemigo normal toca la línea del jugador o sale de pantalla
+                if(e.y > player.y + 20) {
+                    gameOver(false);
+                }
+
+                // Colisiones Bala Jugador vs Enemigo
+                bullets.forEach((b, bIdx) => {
+                    if (b.x < e.x + e.w && b.x + b.w > e.x &&
+                        b.y < e.y + e.h && b.y + b.h > e.y) {
+                        
+                        bullets.splice(bIdx, 1);
+                        e.hp--;
+                        createExplosion(b.x, b.y, e.color, 4);
+
+                        if (e.hp <= 0) {
+                            createExplosion(e.x + e.w/2, e.y + e.h/2, e.color, e.type === 'boss' ? 40 : 12);
+                            score += e.scoreVal;
+                            updateHUD();
+                            enemies.splice(eIdx, 1);
+
+                            // Verificar si limpió el nivel entero
+                            if (enemies.length === 0) {
+                                if (level === 50) {
+                                    gameOver(true); // ¡Ganaste el juego!
+                                } else {
+                                    level++;
+                                    updateHUD();
+                                    nextLevelLoading();
+                                }
+                            }
+                        }
+                    }
+                });
+            });
+
+            // Partículas de explosión
+            particles.forEach((p, index) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.alpha -= 0.02;
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.alpha;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0; // Reset
+                if (p.alpha <= 0) particles.splice(index, 1);
+            });
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    // --- CONTROLES Y SOPORTE MÓVIL (APP INVENTOR) ---
+    // Eventos Mouse/Tactiles para botones virtuales
+    const setupController = (id, keyProp) => {
+        const btn = document.getElementById(id);
+        const start = (e) => { e.preventDefault(); keys[keyProp] = true; };
+        const end = (e) => { e.preventDefault(); keys[keyProp] = false; };
+        
+        btn.addEventListener('touchstart', start);
+        btn.addEventListener('touchend', end);
+        btn.addEventListener('mousedown', start);
+        btn.addEventListener('mouseup', end);
+        btn.addEventListener('mouseleave', end);
+    };
+
+    setupController('btn-left', 'left');
+    setupController('btn-right', 'right');
+    setupController('fire-btn', 'fire');
+
+    // Teclado por si lo pruebas en PC
+    window.addEventListener('keydown', e => {
+        if(e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+        if(e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+        if(e.key === ' ' || e.key === 'z') keys.fire = true;
+    });
+    window.addEventListener('keyup', e => {
+        if(e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+        if(e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+        if(e.key === ' ' || e.key === 'z') keys.fire = false;
+    });
+
+    // Iniciar bucle gráfico de forma permanente
+    loop();
+</script>
+</body>
+</html>
